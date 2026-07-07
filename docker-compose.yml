@@ -1,0 +1,22 @@
+services:
+  test:
+    build: .
+    volumes:
+      - .:/app
+    command: ["-v", "tests/"]
+
+  simulate:
+    build: .
+    volumes:
+      - .:/app
+      - ./output:/app/output
+    entrypoint: ["python", "run.py"]
+    command: ["fig10"]
+
+  figures:
+    build: .
+    volumes:
+      - .:/app
+      - ./output:/app/output
+    entrypoint: ["python", "run.py"]
+    command: ["all"]
