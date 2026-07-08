@@ -1,9 +1,11 @@
 """Laplace 圧の線形演算子行列と NK ヤコビアン構築。
 
 セミ陰解法（§15.1）用:
-  Laplace 圧係数 α = σ h³/(3µ) を時刻 n で固定した線形演算子
+  Laplace 圧のフェース係数 α_f = (σ/3µ)_f · ã_f を時刻 n で固定した線形演算子
       L h = -div_cyl( α_f · ∂κ/∂r |_faces ),  κ = (1/r)∂/∂r(r ∂h/∂r)
   をフェースベース離散化の疎行列合成 L = -Dv · diag(α_f) · Gf · K で構築する。
+  ã = 2h_i²h_{i+1}²/(h_i+h_{i+1}) は positivity-preserving モビリティ
+  （§12, Diez & Kondic 2002）。thickness/solver.py のフラックス離散化と同一。
   （セル中心フラックスのフェース平均はソートゥースモードを素通しするため禁止。
     thickness/solver.py のモジュール docstring 参照。）
 
@@ -16,7 +18,7 @@ import numpy as np
 from numpy.typing import NDArray
 import scipy.sparse as sp
 
-from modules.numerics.public import GridResult, mean_faces_interior
+from modules.numerics.public import GridResult
 from modules.thickness.public import ThicknessConfig, compute_thickness_rhs
 from modules.concentration.public import ConcentrationConfig, compute_concentration_rhs
 
@@ -39,22 +41,21 @@ _NK_FD_EPS: float = 1.0e-7
 
 
 def build_laplace_matrix(
-    alpha: NDArray[np.float64],
+    alpha_faces: NDArray[np.float64],
     grid: GridResult,
 ) -> sp.csr_matrix:
     """Laplace 圧演算子 L の疎行列（ペンタ対角）を解析的に構築する。
 
-    alpha[i] = σ(c^n_i) max(h^n_i, 0)³ / (3 µ(c^n_i)) [m³/Pa·s]（時刻 n で固定）。
+    alpha_faces: フェース係数 (N+1,) [m⁴/s]（時刻 n で固定）
+      α_f = (σ/3µ)_f · ã_f,  ã = 2h_i²h_{i+1}²/(h_i+h_{i+1})
+      （positivity-preserving モビリティ, §12。境界フェース [0],[N] は 0 =
+        フラックスなし, 式17。implicit._compute_alpha_faces が構築する。）
 
     L = -Dv · diag(α_f) · Gf · K   （式11 第1項 + 式12 の発散）
       K:  h → κ（円筒ラプラシアン, 境界条件込み）        (N×N)
       Gf: κ → 内部フェース勾配 (κ_{i+1}-κ_i)/Δr          (N+1×N, 境界フェース 0)
-      α_f: フェースモビリティ（算術平均, 境界フェース 0） (N+1,)
       Dv: フェースフラックス → 円筒発散 (1/r)∂(rQ)/∂r    (N×N+1)
     """
-    alpha_faces = np.zeros(grid.N_r + 1)
-    alpha_faces[1:-1] = mean_faces_interior(alpha)
-
     K = _build_kappa_matrix(grid)
     Gf = _build_face_gradient_matrix(grid)
     Dv = _build_divergence_matrix(grid)

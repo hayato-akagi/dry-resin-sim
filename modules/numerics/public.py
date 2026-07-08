@@ -17,7 +17,7 @@ from .derivatives import (
     mean_faces_interior,
 )
 from .positivity import (
-    h_cubed_pos,
+    mobility_faces_pps,
     h_squared_pos,
 )
 from .quick import interp_face_quick_interior
@@ -35,7 +35,7 @@ __all__ = [
     "gradient_faces_interior",
     "mean_faces_interior",
     # positivity
-    "h_cubed_pos",
+    "mobility_faces_pps",
     "h_squared_pos",
     # quick
     "interp_face_quick_interior",

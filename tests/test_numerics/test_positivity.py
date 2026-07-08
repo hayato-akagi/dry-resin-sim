@@ -1,47 +1,61 @@
-"""Positivity-preserving スキームのユニットテスト（§12）。"""
+"""Positivity-preserving スキームのユニットテスト（§12, Diez & Kondic 2002）。"""
 
 import numpy as np
 import pytest
 
-from modules.numerics.public import h_cubed_pos, h_squared_pos
+from modules.numerics.public import h_squared_pos, mobility_faces_pps
 
 
-class TestHCubedPos:
-    def test_negative_h_becomes_zero(self) -> None:
-        """h < 0 のセルは max(h,0)³ = 0 になる。"""
-        h = np.array([-1.0, -0.5, -0.01])
-        result = h_cubed_pos(h)
+class TestMobilityFacesPPS:
+    def test_uniform_h_reduces_to_h_cubed(self) -> None:
+        """一様膜では ã(h,h) = 2h⁴/(2h) = h³ に厳密一致（整合性）。"""
+        h = np.full(10, 35.7e-6)
+        result = mobility_faces_pps(h)
+        np.testing.assert_allclose(result, 35.7e-6 ** 3, rtol=1e-12)
+
+    def test_exact_value_two_cells(self) -> None:
+        """ã(1,2) = 2·1²·2²/(1+2) = 8/3。"""
+        h = np.array([1.0, 2.0])
+        result = mobility_faces_pps(h)
+        np.testing.assert_allclose(result, [8.0 / 3.0], rtol=1e-12)
+
+    def test_zero_neighbor_kills_face_mobility(self) -> None:
+        """隣接どちらかが h=0 ならフェースモビリティは 0（正値性保証の核心）。"""
+        h = np.array([1.0, 0.0, 2.0])
+        result = mobility_faces_pps(h)
         np.testing.assert_allclose(result, 0.0, atol=1e-30)
 
-    def test_positive_h_is_cubed(self) -> None:
-        """h > 0 のセルは h³ のまま。"""
-        h = np.array([1.0, 2.0, 3.0])
-        result = h_cubed_pos(h)
-        np.testing.assert_allclose(result, h ** 3, rtol=1e-12)
-
-    def test_zero_h_remains_zero(self) -> None:
-        """h = 0 は 0³ = 0。"""
-        h = np.array([0.0])
-        result = h_cubed_pos(h)
+    def test_negative_h_clipped_to_zero(self) -> None:
+        """h < 0 はクリップされ、隣接フェースのモビリティが 0 になる。"""
+        h = np.array([1.0, -0.5, 2.0, -1.0])
+        result = mobility_faces_pps(h)
         np.testing.assert_allclose(result, 0.0, atol=1e-30)
 
-    def test_mixed_array(self) -> None:
-        """正・負・ゼロ混在配列を要素ごとに正しく処理する。"""
-        h = np.array([-2.0, 0.0, 1.0, -0.1, 3.0])
-        result = h_cubed_pos(h)
-        expected = np.array([0.0, 0.0, 1.0, 0.0, 27.0])
-        np.testing.assert_allclose(result, expected, rtol=1e-12)
+    def test_all_zero_input_gives_zero(self) -> None:
+        """h 全ゼロでもゼロ除算せず ã = 0。"""
+        h = np.zeros(5)
+        result = mobility_faces_pps(h)
+        np.testing.assert_allclose(result, 0.0, atol=1e-30)
+
+    def test_symmetric_in_neighbors(self) -> None:
+        """ã(a,b) = ã(b,a)（フェース値は隣接順序に依存しない）。"""
+        h = np.array([1.0, 3.0])
+        h_rev = h[::-1].copy()
+        np.testing.assert_allclose(
+            mobility_faces_pps(h), mobility_faces_pps(h_rev), rtol=1e-12
+        )
 
     def test_always_non_negative(self) -> None:
         rng = np.random.default_rng(42)
         h = rng.uniform(-5.0, 5.0, 500)
-        result = h_cubed_pos(h)
+        result = mobility_faces_pps(h)
         assert np.all(result >= 0.0)
 
-    def test_output_shape_matches_input(self) -> None:
-        h = np.linspace(-1.0, 1.0, 77)
-        result = h_cubed_pos(h)
-        assert result.shape == h.shape
+    def test_output_shape_is_interior_faces(self) -> None:
+        """入力 (N,) に対し内部フェース (N-1,) を返す。"""
+        h = np.linspace(0.0, 1.0, 77)
+        result = mobility_faces_pps(h)
+        assert result.shape == (76,)
 
 
 class TestHSquaredPos:

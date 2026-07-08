@@ -3,7 +3,8 @@
 全関数は副作用なし。時間積分は lubrication モジュールが担う。
 
 フラックスはフェース（セル境界 r_{i+1/2}）で直接評価する:
-    Q_lap_{i+1/2} = α_{i+1/2} (κ_{i+1} - κ_i) / Δr        （式11 第1項）
+    Q_lap_{i+1/2} = (σ/3µ)_{i+1/2} · ã_{i+1/2} · (κ_{i+1} - κ_i) / Δr  （式11 第1項）
+    ã_{i+1/2}     = 2 h_i² h_{i+1}² / (h_i + h_{i+1})   positivity-preserving（§12）
     Q_sol_{i+1/2} = v_{i+1/2} · QUICK(h²)_{i+1/2}          （式11 第2項）
     v_{i+1/2}     = σ_c (c_{i+1} - c_i) / (2 µ_{i+1/2} Δr)  [1/s]
 
@@ -24,11 +25,11 @@ from modules.numerics.public import (
     extend_dirichlet_right,
     extend_neumann,
     gradient_faces_interior,
-    h_cubed_pos,
     h_squared_pos,
     interp_face_quick_interior,
     laplacian_cyl,
     mean_faces_interior,
+    mobility_faces_pps,
 )
 
 from .config import ThicknessConfig
@@ -130,9 +131,11 @@ def _laplace_flux_interior_faces(
 ) -> NDArray[np.float64]:
     """Laplace 圧フラックス（式11 第1項）の内部フェース値 (N-1,) [m²/s]。
 
-    Q_lap_{i+1/2} = α_{i+1/2} (κ_{i+1} - κ_i)/Δr
-    α = σ max(h,0)³/(3µ)  — positivity-preserving（§12）
-    α のフェース値は算術平均。κ の勾配は隣接セル差分なので
+    Q_lap_{i+1/2} = (σ/3µ)_{i+1/2} · ã_{i+1/2} · (κ_{i+1} - κ_i)/Δr
+    ã = 2 h_i² h_{i+1}² / (h_i + h_{i+1})
+      — positivity-preserving フェースモビリティ（§12, Diez & Kondic 2002）。
+        隣接どちらかで h=0 ならフェースフラックスが消え、h ≥ 0 が保たれる。
+    σ/(3µ) のフェース値は算術平均。κ の勾配は隣接セル差分なので
     ソートゥースモードにも減衰が働く。
 
     h の境界条件: 左 Neumann（軸対称）, 右 Dirichlet h(R)=0（式17）。
@@ -141,9 +144,9 @@ def _laplace_flux_interior_faces(
     kappa = laplacian_cyl(h_ext, grid.r, grid.r_faces, grid.dr)  # [1/m]
     dkappa_faces = gradient_faces_interior(kappa, grid.dr)        # [1/m²]
 
-    alpha = sigma * h_cubed_pos(h) / (3.0 * mu)  # [m³/(Pa·s)] = [m⁴/(N·s)]·N/m
-    alpha_faces = mean_faces_interior(alpha)
-    return alpha_faces * dkappa_faces  # [m²/s]
+    coeff_faces = mean_faces_interior(sigma / (3.0 * mu))  # [m/s]
+    mob_faces = mobility_faces_pps(h)                      # [m³]
+    return coeff_faces * mob_faces * dkappa_faces          # [m²/s]
 
 
 def _solutocapillary_flux_interior_faces(

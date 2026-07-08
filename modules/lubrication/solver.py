@@ -1,6 +1,8 @@
 """メインタイムループと結果型。
 
-run_simulation がエントリーポイント。solver_mode = "semi_implicit" のみ実装済み（§15.1）。
+run_simulation がエントリーポイント。solver_mode で完全陰解法
+（"full_implicit", NK+CN, 論文 Sec.III C, デフォルト）と半陰解法
+（"semi_implicit", 検証用高速モード, §15.1）を切り替える。
 """
 
 from dataclasses import dataclass

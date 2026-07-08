@@ -18,7 +18,7 @@ from numpy.typing import NDArray
 import scipy.sparse as sp
 
 from modules import DrivingForce
-from modules.numerics.public import GridResult, h_cubed_pos
+from modules.numerics.public import GridResult, mean_faces_interior, mobility_faces_pps
 from modules.thickness.public import ThicknessConfig, compute_flux, compute_thickness_rhs
 from modules.concentration.public import ConcentrationConfig, compute_concentration_rhs
 
@@ -143,12 +143,13 @@ def semi_implicit_step(
     """1 タイムステップの半陰解法を実行する（§15.1）。
 
     手順:
-      1. α^n = σ(c^n) max(h^n,0)³ / (3µ(c^n)) を計算して Laplace 行列 L を構築
+      1. フェース係数 α_f^n = (σ/3µ)_f · ã_f を計算して Laplace 行列 L を構築
+         （ã: positivity-preserving モビリティ, §12）
       2. CN で h^{n+1} を解く
       3. 保存形で c^{n+1} を更新（h^n と h^{n+1} の両方を使用）
     """
-    alpha = _compute_alpha(h, c, props)
-    L = build_laplace_matrix(alpha, grid)
+    alpha_faces = _compute_alpha_faces(h, c, grid, props)
+    L = build_laplace_matrix(alpha_faces, grid)
 
     h_new = _advance_thickness(h, c, grid, props, thickness_config, L, dt)
     c_new = _advance_concentration(h, c, h_new, grid, props, thickness_config, conc_config, dt)
@@ -160,15 +161,23 @@ def semi_implicit_step(
 # ---------------------------------------------------------------------------
 
 
-def _compute_alpha(
+def _compute_alpha_faces(
     h: NDArray[np.float64],
     c: NDArray[np.float64],
+    grid: GridResult,
     props: LubricationMaterialPropsProtocol,
 ) -> NDArray[np.float64]:
-    """CN 固定係数 α^n = σ(c^n) max(h^n,0)³ / (3µ(c^n))  [m³/Pa·s]。"""
+    """CN 固定フェース係数 α_f^n = (σ/3µ)_f · ã_f  (N+1,) [m⁴/s]。
+
+    ã = 2h_i²h_{i+1}²/(h_i+h_{i+1}) — positivity-preserving モビリティ
+    （§12, Diez & Kondic 2002）。thickness/solver.py のフラックス離散化と同一。
+    境界フェース [0], [N] は 0（フラックスなし, 式17）。
+    """
     sigma = props.compute_surface_tension(c)
     mu = props.compute_viscosity(c)
-    return sigma * h_cubed_pos(h) / (3.0 * mu)
+    alpha_faces = np.zeros(grid.N_r + 1)
+    alpha_faces[1:-1] = mean_faces_interior(sigma / (3.0 * mu)) * mobility_faces_pps(h)
+    return alpha_faces
 
 
 def _advance_thickness(

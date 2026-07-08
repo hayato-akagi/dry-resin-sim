@@ -41,4 +41,6 @@ class LubricationConfig(BaseModel):
     time: TimeConfig = Field(default_factory=TimeConfig)
     ic: InitialCondition = Field(default_factory=InitialCondition)
     driving_force: DrivingForce = DrivingForce.LAPLACE | DrivingForce.SOLUTOCAPILLARY
-    solver_mode: Literal["semi_implicit", "full_implicit"] = "semi_implicit"
+    # 完全陰解法（NK+CN, 論文 Sec.III C）がデフォルト。semi_implicit は検証用の
+    # 高速モード（陽解法 CFL 制約 Δt ∝ Δr² あり・正値性保証なし, §15.1）。
+    solver_mode: Literal["semi_implicit", "full_implicit"] = "full_implicit"

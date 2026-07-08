@@ -236,9 +236,11 @@ frozen dataclass（または frozen Pydantic）で SI 単位で保持する。
 
 初期形状（単一ビード, 式18, Mexican hat ψ）:
 ```
-h(r,0) = h0 [ 1 + β ψ( (R - L_out - r) / L_in ) tanh( π (R-r)/L_out ) ]
+h(r,0) = h0 [ 1 + β ψ( (R - L_out - r) / L_in ) ] tanh( π (R-r)/L_out )
 ψ(ξ)  = (1 - ξ²) exp(-2 ξ²)
 ```
+注: tanh テーパーは角括弧の外＝プロファイル全体に掛かる（論文 PDF 式18a で
+確認済み）。これにより h(R,0)=0 となり r=R のピン留め境界条件と整合する。
 
 初期値（Table II）: c0=0.56, h0=35.7e-6 m, L_in=2.0e-3 m, L_out=1.5e-3 m, β=1.2
 
